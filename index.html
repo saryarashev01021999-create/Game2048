@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>2048</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<!-- Reklama (Adsgram): ro'yxatdan o'tgach quyidagi qatorni oching -->
+<!-- <script src="https://sad.adsgram.ai/js/sad.min.js"></script> -->
+<style>
+  :root{--size:min(92vw,58vh,460px);--gap:calc(var(--size)*0.03);--cell:calc((var(--size) - 5*var(--gap))/4)}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#faf8ef;color:#776e65;font-family:system-ui,-apple-system,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+  #app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:12px}
+  .top{width:var(--size);display:flex;align-items:center;justify-content:space-between;gap:8px}
+  h1{margin:0;font-size:clamp(40px,12vw,64px);color:#776e65;line-height:1}
+  .scores{display:flex;gap:8px}
+  .box{background:#bbada0;color:#fff;border-radius:8px;padding:6px 14px;text-align:center;min-width:72px}
+  .box small{display:block;font-size:11px;letter-spacing:1px;color:#eee4da}
+  .box b{font-size:20px}
+  .bar{width:var(--size);display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .bar p{margin:0;font-size:14px;line-height:1.3;flex:1}
+  button{border:0;border-radius:8px;background:#8f7a66;color:#f9f6f2;font-weight:700;font-size:16px;padding:12px 18px;cursor:pointer}
+  button.alt{background:#bbada0}
+  #board{position:relative;width:var(--size);height:var(--size);background:#bbada0;border-radius:12px;touch-action:none}
+  .bg{position:absolute;width:var(--cell);height:var(--cell);background:rgba(238,228,218,.35);border-radius:8px;
+      left:calc(var(--gap) + var(--c)*(var(--cell) + var(--gap)));top:calc(var(--gap) + var(--r)*(var(--cell) + var(--gap)))}
+  .tile{position:absolute;left:var(--gap);top:var(--gap);width:var(--cell);height:var(--cell);
+        transform:translate(calc(var(--c)*(var(--cell) + var(--gap))),calc(var(--r)*(var(--cell) + var(--gap))));transition:transform .11s ease-in-out}
+  .in{width:100%;height:100%;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--cell)*0.42)}
+  .new .in{animation:pop .18s ease-out}
+  .merge .in{animation:pulse .18s ease-out}
+  @keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+  @keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.18)}100%{transform:scale(1)}}
+  .v2 .in{background:#eee4da;color:#776e65}
+  .v4 .in{background:#ede0c8;color:#776e65}
+  .v8 .in{background:#f2b179;color:#f9f6f2}
+  .v16 .in{background:#f59563;color:#f9f6f2}
+  .v32 .in{background:#f67c5f;color:#f9f6f2}
+  .v64 .in{background:#f65e3b;color:#f9f6f2}
+  .v128 .in{background:#edcf72;color:#f9f6f2;font-size:calc(var(--cell)*0.36)}
+  .v256 .in{background:#edcc61;color:#f9f6f2;font-size:calc(var(--cell)*0.36)}
+  .v512 .in{background:#edc850;color:#f9f6f2;font-size:calc(var(--cell)*0.36)}
+  .v1024 .in{background:#edc53f;color:#f9f6f2;font-size:calc(var(--cell)*0.3)}
+  .v2048 .in{background:#edc22e;color:#f9f6f2;font-size:calc(var(--cell)*0.3);box-shadow:0 0 20px 6px rgba(237,194,46,.6)}
+  .vbig .in{background:#3c3a32;color:#f9f6f2;font-size:calc(var(--cell)*0.26)}
+  #msg{position:absolute;inset:0;border-radius:12px;background:rgba(238,228,218,.88);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;z-index:5}
+  #msg.show{display:flex}
+  #msg h2{margin:0 0 6px;font-size:34px;color:#776e65}
+  #msg p{margin:4px 0 8px;font-size:18px}
+  #msg .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <h1>2048</h1>
+    <div class="scores">
+      <div class="box"><small>BALL</small><b id="score">0</b></div>
+      <div class="box"><small>REKORD</small><b id="best">0</b></div>
+    </div>
+  </div>
+  <div class="bar">
+    <p>Barmoq bilan suring. Bir xil sonlar birlashadi. <b>2048</b> ga yeting!</p>
+    <button id="newbtn">Yangi o'yin</button>
+  </div>
+  <div id="board">
+    <div id="msg"><h2 id="mt"></h2><p id="mp"></p><div class="row"><button id="m1"></button><button class="alt" id="m2"></button></div></div>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg){ try{ tg.ready(); tg.expand(); tg.setHeaderColor('#faf8ef'); tg.setBackgroundColor('#faf8ef'); }catch(e){}
+         try{ tg.disableVerticalSwipes(); }catch(e){} }
+const haptic = t=>{ try{ tg.HapticFeedback.impactOccurred(t||'light'); }catch(e){} };
+
+const N = 4;
+const boardEl = document.getElementById('board');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const msg = document.getElementById('msg');
+
+for (let r=0;r<N;r++) for (let c=0;c<N;c++){
+  const b = document.createElement('div'); b.className='bg';
+  b.style.setProperty('--r',r); b.style.setProperty('--c',c);
+  boardEl.insertBefore(b, msg);
+}
+
+let tiles = [], score = 0, best = 0, won = false, over = false, nextId = 1, gamesPlayed = 0, locked = false;
+try { best = parseInt(localStorage.getItem('best2048')||'0',10) || 0; } catch(e){}
+bestEl.textContent = best;
+
+function cls(v){ return 'tile v' + (v>2048 ? 'big' : v); }
+function place(t){ t.el.style.setProperty('--r', t.r); t.el.style.setProperty('--c', t.c); }
+function setVal(t){ t.el.firstChild.textContent = t.v; t.el.className = cls(t.v); }
+function addTile(r,c,v,isNew){
+  const el = document.createElement('div');
+  el.innerHTML = '<div class="in"></div>';
+  const t = {id:nextId++, v, r, c, el};
+  setVal(t); place(t);
+  if (isNew) el.classList.add('new');
+  boardEl.insertBefore(el, msg);
+  tiles.push(t);
+  return t;
+}
+function tileAt(r,c){ return tiles.find(t=>t.r===r && t.c===c); }
+function spawn(){
+  const empty = [];
+  for (let r=0;r<N;r++) for (let c=0;c<N;c++) if (!tileAt(r,c)) empty.push([r,c]);
+  if (!empty.length) return;
+  const [r,c] = empty[Math.floor(Math.random()*empty.length)];
+  addTile(r,c, Math.random()<0.9 ? 2 : 4, true);
+}
+function updScore(add){
+  score += add; scoreEl.textContent = score;
+  if (score > best){ best = score; bestEl.textContent = best; try{localStorage.setItem('best2048', best);}catch(e){} }
+}
+
+function cellOf(dir,i,j){
+  // dir: 0 chap, 1 yuqori, 2 o'ng, 3 past; i = qator/ustun, j = chetdan masofa
+  if (dir===0) return [i, j];
+  if (dir===2) return [i, N-1-j];
+  if (dir===1) return [j, i];
+  return [N-1-j, i];
+}
+
+function move(dir){
+  if (locked || over) return;
+  let moved = false, gained = 0;
+  const removed = [];
+  tiles.forEach(t=> t.merged = false);
+  for (let i=0;i<N;i++){
+    const line = [];
+    for (let j=0;j<N;j++){ const [r,c] = cellOf(dir,i,j); const t = tileAt(r,c); if (t) line.push(t); }
+    const out = [];
+    for (const t of line){
+      const last = out[out.length-1];
+      if (last && last.v === t.v && !last.merged){
+        last.v *= 2; last.merged = true; gained += last.v;
+        t.mergeInto = last; removed.push(t);
+      } else out.push(t);
+    }
+    out.forEach((t,k)=>{
+      const [r,c] = cellOf(dir,i,k);
+      if (t.r!==r || t.c!==c) moved = true;
+      t.nr = r; t.nc = c;
+    });
+    removed.forEach(t=>{ if (t.mergeInto && t.nr===undefined){ t.nr = null; } });
+  }
+  if (!moved && !removed.length) return;
+  locked = true;
+  removed.forEach(t=>{ t.r = t.mergeInto.nr; t.c = t.mergeInto.nc; place(t); });
+  tiles.forEach(t=>{ if (t.nr!==undefined && t.nr!==null){ t.r = t.nr; t.c = t.nc; place(t); } });
+  setTimeout(()=>{
+    removed.forEach(t=> t.el.remove());
+    tiles = tiles.filter(t=> !removed.includes(t));
+    tiles.forEach(t=>{ delete t.nr; delete t.nc; delete t.mergeInto;
+      if (t.merged){ setVal(t); t.el.classList.add('merge'); } });
+    if (gained){ updScore(gained); haptic('light'); }
+    spawn();
+    locked = false;
+    check();
+  }, 115);
+}
+
+function canMove(){
+  if (tiles.length < N*N) return true;
+  for (const t of tiles){
+    const a = tileAt(t.r, t.c+1), b = tileAt(t.r+1, t.c);
+    if ((a && a.v===t.v) || (b && b.v===t.v)) return true;
+  }
+  return false;
+}
+
+function showMsg(title, text, b1, f1, b2, f2){
+  document.getElementById('mt').textContent = title;
+  document.getElementById('mp').textContent = text;
+  const m1 = document.getElementById('m1'), m2 = document.getElementById('m2');
+  m1.textContent = b1; m1.onclick = f1;
+  if (b2){ m2.style.display=''; m2.textContent = b2; m2.onclick = f2; } else m2.style.display='none';
+  msg.classList.add('show');
+}
+function share(){
+  const text = '2048 o\'yinida ' + score + ' ball oldim! Mendan o\'zib keta olasanmi?';
+  const BOT_LINK = 'https://t.me/Tangaovi_uz_bot/game2048';
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent(BOT_LINK) + '&text=' + encodeURIComponent(text);
+  if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url,'_blank');
+}
+function check(){
+  if (!won && tiles.some(t=>t.v>=2048)){
+    won = true; haptic('heavy');
+    showMsg('Yutdingiz!', 'Siz 2048 ga yetdingiz. Ball: ' + score, 'Davom etish', ()=>msg.classList.remove('show'), 'Yangi o\'yin', ()=>maybeAd(newGame));
+    return;
+  }
+  if (!canMove()){
+    over = true; haptic('heavy'); gamesPlayed++;
+    showMsg('O\'yin tugadi', 'Ball: ' + score, 'Qayta o\'ynash', ()=>maybeAd(newGame), 'Do\'stlarga yuborish', share);
+  }
+}
+
+// Reklama: Adsgram'dan blockId olgach shu yerga yozing (masalan "int-12345")
+const ADSGRAM_BLOCK_ID = null;
+function maybeAd(next){
+  if (ADSGRAM_BLOCK_ID && window.Adsgram && gamesPlayed % 3 === 0){
+    try { window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID }).show().then(next).catch(next); return; } catch(e){}
+  }
+  next();
+}
+
+function newGame(){
+  tiles.forEach(t=>t.el.remove()); tiles = [];
+  score = 0; scoreEl.textContent = 0; won = false; over = false; locked = false;
+  msg.classList.remove('show');
+  spawn(); spawn();
+}
+document.getElementById('newbtn').onclick = ()=>{ if (!over) gamesPlayed++; maybeAd(newGame); };
+
+// Boshqaruv: barmoq bilan surish
+let sx=0, sy=0, tracking=false;
+document.addEventListener('touchstart', e=>{ if (e.touches.length>1) return; sx=e.touches[0].clientX; sy=e.touches[0].clientY; tracking=true; }, {passive:true});
+document.addEventListener('touchmove', e=>{ if (tracking) e.preventDefault(); }, {passive:false});
+document.addEventListener('touchend', e=>{
+  if (!tracking) return; tracking=false;
+  const t = e.changedTouches[0], dx = t.clientX-sx, dy = t.clientY-sy;
+  if (Math.max(Math.abs(dx),Math.abs(dy)) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) move(dx>0 ? 2 : 0); else move(dy>0 ? 3 : 1);
+});
+// Kompyuter uchun klaviatura
+document.addEventListener('keydown', e=>{
+  const m = {ArrowLeft:0, ArrowUp:1, ArrowRight:2, ArrowDown:3, a:0, w:1, d:2, s:3};
+  if (e.key in m){ e.preventDefault(); move(m[e.key]); }
+});
+
+newGame();
+</script>
+</body>
+</html>
